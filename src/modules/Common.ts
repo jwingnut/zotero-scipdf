@@ -1,12 +1,13 @@
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { AvailablePDFDownloader } from "./AvailablePDFDownloader";
+import { BrokenAttachmentRepairer } from "./BrokenAttachmentRepairer";
 import { DefineABCLookup } from "./DefineABCLookup";
 import { GoogleScholarLookup } from "./GoogleScholarLookup";
 
 export class Common {
   private static preferencePaneID?: string;
-  private static menuRegistrationID?: string;
+  private static menuRegistrationIDs: string[] = [];
 
   static async registerPrefs() {
     if (this.preferencePaneID) {
@@ -25,7 +26,7 @@ export class Common {
   }
 
   static registerRightClickMenuItem() {
-    if (this.menuRegistrationID) {
+    if (this.menuRegistrationIDs.length > 0) {
       return;
     }
 
@@ -48,6 +49,22 @@ export class Common {
           },
           onCommand: (_event, context) => {
             void AvailablePDFDownloader.download(
+              context.items?.filter((item) => item.isRegularItem()) ?? [],
+            ).catch(logError);
+          },
+        },
+        {
+          menuType: "menuitem",
+          icon: menuIcon,
+          onShowing: (_event, context) => {
+            (context.menuElem as XULMenuItemElement).label =
+              getString("menuitem-repair");
+            context.setVisible(
+              context.items?.some((item) => item.isRegularItem()) ?? false,
+            );
+          },
+          onCommand: (_event, context) => {
+            void BrokenAttachmentRepairer.repair(
               context.items?.filter((item) => item.isRegularItem()) ?? [],
             ).catch(logError);
           },
@@ -103,14 +120,81 @@ export class Common {
     if (!registeredID) {
       throw new Error("Failed to register the Sci-PDF item menu");
     }
-    this.menuRegistrationID = registeredID;
+    this.menuRegistrationIDs.push(registeredID);
+
+    const collectionID = Zotero.MenuManager.registerMenu({
+      menuID: `${config.addonRef}-repair-collection`,
+      pluginID: config.addonID,
+      target: "main/library/collection",
+      menus: [
+        {
+          menuType: "menuitem",
+          icon: menuIcon,
+          onShowing: (_event, context) => {
+            (context.menuElem as XULMenuItemElement).label = getString(
+              "collectionmenuitem-repair",
+            );
+            context.setVisible(!!context.collectionTreeRow);
+          },
+          onCommand: (_event, context) => {
+            const row = context.collectionTreeRow;
+            if (!row) {
+              return;
+            }
+            void (async () => {
+              const items = (await row.getItems()) as Zotero.Item[];
+              await BrokenAttachmentRepairer.repair(
+                items.filter((item) => item.isRegularItem()),
+              );
+            })().catch(logError);
+          },
+        },
+      ],
+    });
+
+    if (collectionID) {
+      this.menuRegistrationIDs.push(collectionID);
+    }
+
+    const toolsID = Zotero.MenuManager.registerMenu({
+      menuID: `${config.addonRef}-repair-library`,
+      pluginID: config.addonID,
+      target: "main/menubar/tools",
+      menus: [
+        {
+          menuType: "menuitem",
+          icon: menuIcon,
+          onShowing: (_event, context) => {
+            (context.menuElem as XULMenuItemElement).label = getString(
+              "menutoolsitem-repair",
+            );
+            context.setVisible(context.tabType === "library");
+          },
+          onCommand: () => {
+            void (async () => {
+              const libraryID =
+                Zotero.getActiveZoteroPane()?.getSelectedLibraryID() ??
+                Zotero.Libraries.userLibraryID;
+              const items = await Zotero.Items.getAll(libraryID, true, false);
+              await BrokenAttachmentRepairer.repair(
+                items.filter((item) => item.isRegularItem()),
+              );
+            })().catch(logError);
+          },
+        },
+      ],
+    });
+
+    if (toolsID) {
+      this.menuRegistrationIDs.push(toolsID);
+    }
   }
 
   static unregister() {
-    if (this.menuRegistrationID) {
-      Zotero.MenuManager?.unregisterMenu(this.menuRegistrationID);
-      this.menuRegistrationID = undefined;
+    for (const id of this.menuRegistrationIDs) {
+      Zotero.MenuManager?.unregisterMenu(id);
     }
+    this.menuRegistrationIDs = [];
     if (this.preferencePaneID) {
       Zotero.PreferencePanes.unregister(this.preferencePaneID);
       this.preferencePaneID = undefined;

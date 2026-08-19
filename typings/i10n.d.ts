@@ -4,10 +4,13 @@
 // @ts-nocheck
 export type FluentMessageId =
   | 'collectionmenuitem-fetch'
+  | 'collectionmenuitem-repair'
   | 'menuitem-defineabc'
   | 'menuitem-fetch'
   | 'menuitem-google-scholar'
+  | 'menuitem-repair'
   | 'menutoolsitem-fetchall'
+  | 'menutoolsitem-repair'
   | 'popwin-doimissing'
   | 'popwin-fetching'
   | 'popwin-fetchsuccess'
@@ -18,4 +21,9 @@ export type FluentMessageId =
   | 'pref-help'
   | 'pref-scihub-input'
   | 'pref-title'
-  | 'prefs-title';
+  | 'prefs-title'
+  | 'repair-none'
+  | 'repair-progress'
+  | 'repair-scanning'
+  | 'repair-summary'
+  | 'repair-title';
